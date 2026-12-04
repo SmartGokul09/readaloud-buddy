@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ReadAloud Buddy — Student Pronunciation Checker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Nunito for friendly classroom readability -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Nunito', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #fbfaf6;
+            color: #1e293b;
+        }
+        /* Subtle pulsing animation for active microphone */
+        @keyframes mic-pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+            }
+            70% {
+                box-shadow: 0 0 0 18px rgba(239, 68, 68, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+        .recording-pulse {
+            animation: mic-pulse 1.5s infinite;
+        }
+        .word-token {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            user-select: none;
+        }
+        .word-token:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-amber-200/70 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <!-- Logo & Title -->
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-display font-extrabold text-xl sm:text-2xl text-slate-800 tracking-tight leading-none">
+                        ReadAloud Buddy
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">Student Pronunciation Checker</p>
+                </div>
+            </div>
+
+            <!-- Voice Settings (Accent & Slow Speed) -->
+            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+                <div class="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"/>
+                    </svg>
+                    <label for="accent-select" class="sr-only">Accent</label>
+                    <select id="accent-select" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none cursor-pointer">
+                        <option value="en-US">US English</option>
+                        <option value="en-GB">UK English</option>
+                        <option value="en-IN">Indian English</option>
+                    </select>
+                </div>
+
+                <button id="slow-speed-btn" type="button" aria-pressed="false"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 transition-colors cursor-pointer">
+                    <span class="text-base leading-none">🐢</span>
+                    <span id="slow-speed-label">Normal (1.0x)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- 1. Custom Text & Presets Card -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <h2 class="font-display font-bold text-base sm:text-lg text-slate-800 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-sm">1</span>
+                    Choose a Passage or Enter Custom Text
+                </h2>
+                <!-- Quick Presets -->
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="loadPreset('grade2')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer">
+                        Grade 2 Simple Words
+                    </button>
+                    <button type="button" onclick="loadPreset('grade5')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors cursor-pointer">
+                        Grade 5 Reading Passage
+                    </button>
+                    <button type="button" onclick="loadPreset('twister')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 transition-colors cursor-pointer">
+                        Tongue Twister Challenge
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <textarea id="custom-text-input" rows="2"
+                    placeholder="Type or paste any words or sentences here for students to practice..."
+                    class="flex-1 w-full rounded-xl border border-slate-300 bg-slate-50/70 px-4 py-2.5 text-sm sm:text-base text-slate-800 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none transition-all resize-none"></textarea>
+                <button id="load-text-btn" type="button"
+                    class="sm:w-36 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-sm sm:text-base shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                    </svg>
+                    Load Text
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. Scoreboard & Quick Actions -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <!-- Accuracy -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-display font-black text-lg">
+                    %
+                </div>
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Accuracy</p>
+                    <p id="stat-accuracy" class="font-display font-extrabold text-xl sm:text-2xl text-slate-800">0%</p>
+                </div>
+            </div>
+
+            <!-- Correct (Green) -->
+            <div class="bg-white rounded-2xl border border-emerald-200/80 shadow-sm p-3.5 sm:p-4 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wide">Correct</p>
+                    <p id="stat-correct" class="font-display font-extrabold text-xl sm:text-2xl text-emerald-700">0</p>
+                </div>
+            </div>
+
+            <!-- Needs Practice (Red) -->
+            <div class="bg-white rounded-2xl border border-rose-200/80 shadow-sm p-3.5 sm:p-4 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+                    </svg>
+                </div>
+                <div>
+                    <p class="text-xs font-semibold text-rose-700 uppercase tracking-wide">Needs Practice</p>
+                    <p id="stat-incorrect" class="font-display font-extrabold text-xl sm:text-2xl text-rose-700">0</p>
+                </div>
+            </div>
+
+            <!-- Retry / Reset Controls -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-2.5 flex flex-col justify-center gap-1.5">
+                <button id="practice-red-btn" type="button" disabled
+                    class="w-full px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer">
+                    Practice Red Words Only
+                </button>
+                <button id="reset-btn" type="button"
+                    class="w-full px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer">
+                    Reset Progress
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. Main Reading Stage & Speech Controls -->
+        <section class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <!-- Mode Toggle & Mic Bar -->
+            <div class="bg-slate-50/80 border-b border-slate-200/80 px-4 sm:px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                <!-- Dual Mode Toggle -->
+                <div class="flex flex-col items-center md:items-start gap-1">
+                    <div class="inline-flex p-1 rounded-2xl bg-slate-200/80 border border-slate-300/60">
+                        <button id="mode-live-btn" type="button"
+                            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-sm">
+                            ⚡ Live Read
+                        </button>
+                        <button id="mode-ai-btn" type="button"
+                            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900">
+                            ✨ AI Audio Check
+                        </button>
+                    </div>
+                    <p id="mode-description" class="text-xs text-slate-500 font-medium text-center md:text-left">
+                        Instant word-by-word checking as you speak aloud.
+                    </p>
+                </div>
+
+                <!-- Action Buttons (Mic + Listen All) -->
+                <div class="flex items-center gap-3">
+                    <button id="listen-all-btn" type="button"
+                        class="px-4 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs sm:text-sm transition-colors cursor-pointer flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/>
+                        </svg>
+                        <span>Listen All</span>
+                    </button>
+
+                    <button id="mic-btn" type="button"
+                        class="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-extrabold text-sm sm:text-base shadow-md shadow-indigo-200 transition-all cursor-pointer flex items-center gap-2.5">
+                        <span id="mic-icon">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/>
+                            </svg>
+                        </span>
+                        <span id="mic-btn-label">Start Reading</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Status / Recording Indicator Bar -->
+            <div id="status-bar" class="hidden px-4 sm:px-6 py-2.5 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between gap-3 text-xs sm:text-sm">
+                <div class="flex items-center gap-2 text-indigo-800 font-semibold">
+                    <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+                    <span id="status-text">Listening...</span>
+                </div>
+                <div id="live-transcript" class="text-slate-600 italic truncate max-w-xs sm:max-w-md"></div>
+            </div>
+
+            <!-- Interactive Word Tokens Display -->
+            <div class="p-6 sm:p-8 md:p-10 min-h-[220px] flex flex-col justify-between">
+                <div id="word-container" class="flex flex-wrap gap-2.5 sm:gap-3.5 items-center leading-relaxed">
+                    <!-- Words are dynamically rendered here -->
+                </div>
+
+                <!-- Legend & Helper Hint -->
+                <div class="mt-8 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-slate-500">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-emerald-400 inline-block"></span>
+                            Correct (Green)
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-rose-400 inline-block"></span>
+                            Needs Practice (Red)
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-indigo-400 inline-block"></span>
+                            Current Word
+                        </span>
+                    </div>
+                    <span class="text-indigo-600 font-semibold flex items-center gap-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zM12 2.25V4.5m5.834.166l-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243l-1.59-1.59"/>
+                        </svg>
+                        Click any word to hear it!
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. AI Pronunciation Tips & Feedback Panel -->
+        <section id="ai-feedback-section" class="hidden bg-white rounded-2xl border border-indigo-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 text-xl">
+                    🌟
+                </div>
+                <div>
+                    <h3 class="font-display font-bold text-lg text-slate-800">AI Teacher Feedback</h3>
+                    <p id="ai-overall-feedback" class="text-sm sm:text-base text-slate-600 mt-0.5"></p>
+                </div>
+            </div>
+
+            <div id="ai-tips-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <!-- Pronunciation tips for red words rendered here -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-5 text-center text-xs text-slate-400">
+        ReadAloud Buddy — Built for classroom &amp; home pronunciation practice.
+    </footer>
+
+    <script>
+        // =========================================================================
+        // CONFIGURATION & STATE
+        // =========================================================================
+        const apiKey = ""; // Provided automatically by runtime environment
+
+        const PRESETS = {
+            grade2: "The bright sun shines in the blue sky. A happy little dog runs fast on the green grass.",
+            grade5: "Curious astronauts explore distant planets and study twinkling constellations across the mysterious universe.",
+            twister: "Peter Piper picked a peck of pickled peppers. She sells seashells by the seashore."
+        };
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const hasWebSpeech = Boolean(SpeechRecognition);
+
+        // App State
+        const state = {
+            mode: hasWebSpeech ? 'live' : 'ai', // 'live' | 'ai'
+            words: [], // Array of { text, clean, status: 'unread'|'correct'|'incorrect', tip: '' }
+            currentIndex: 0,
+            isRecording: false,
+            isAnalyzing: false,
+            slowSpeed: false,
+            accent: 'en-US',
+            recognition: null,
+            mediaRecorder: null,
+            audioChunks: [],
+            recordTimer: null,
+            recordSeconds: 0,
+            processedFinalWordsCount: 0
+        };
+
+        // DOM Elements
+        const els = {
+            customInput: document.getElementById('custom-text-input'),
+            loadTextBtn: document.getElementById('load-text-btn'),
+            wordContainer: document.getElementById('word-container'),
+            statAccuracy: document.getElementById('stat-accuracy'),
+            statCorrect: document.getElementById('stat-correct'),
+            statIncorrect: document.getElementById('stat-incorrect'),
+            practiceRedBtn: document.getElementById('practice-red-btn'),
+            resetBtn: document.getElementById('reset-btn'),
+            modeLiveBtn: document.getElementById('mode-live-btn'),
+            modeAiBtn: document.getElementById('mode-ai-btn'),
+            modeDesc: document.getElementById('mode-description'),
+            micBtn: document.getElementById('mic-btn'),
+            micBtnLabel: document.getElementById('mic-btn-label'),
+            listenAllBtn: document.getElementById('listen-all-btn'),
+            statusBar: document.getElementById('status-bar'),
+            statusDot: document.getElementById('status-dot'),
+            statusText: document.getElementById('status-text'),
+            liveTranscript: document.getElementById('live-transcript'),
+            accentSelect: document.getElementById('accent-select'),
+            slowSpeedBtn: document.getElementById('slow-speed-btn'),
+            slowSpeedLabel: document.getElementById('slow-speed-label'),
+            aiFeedbackSection: document.getElementById('ai-feedback-section'),
+            aiOverallFeedback: document.getElementById('ai-overall-feedback'),
+            aiTipsContainer: document.getElementById('ai-tips-container'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        // =========================================================================
+        // UTILITIES
+        // =========================================================================
+
+        /**
+         * Shows a non-blocking toast message.
+         */
+        function showToast(message, type = 'info') {
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-semibold pointer-events-auto transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.textContent = message;
+            els.toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        /**
+         * Normalizes a word by removing punctuation and lowercasing.
+         */
+        function normalizeWord(word) {
+            return word
+                .toLowerCase()
+                .replace(/[^a-z0-9']/g, '')
+                .replace(/^'+|'+$/g, '')
+                .trim();
+        }
+
+        /**
+         * Exponential backoff fetch wrapper for Gemini API calls.
+         */
+        async function fetchWithBackoff(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response;
+                    if (response.status === 429 || response.status >= 500) {
+                        if (attempt === maxRetries) throw new Error(`API error: ${response.status}`);
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    const errText = await response.text();
+                    throw new Error(`API error (${response.status}): ${errText}`);
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // =========================================================================
+        // TEXT LOADING & RENDERING
+        // =========================================================================
+
+        function loadPreset(key) {
+            if (state.isRecording) stopActiveSession();
+            const text = PRESETS[key];
+            if (!text) return;
+            els.customInput.value = text;
+            loadPassage(text);
+            showToast('Preset passage loaded!', 'success');
+        }
+
+        function loadPassage(rawText) {
+            const trimmed = rawText.trim();
+            if (!trimmed) {
+                showToast('Please enter some words to practice.', 'warning');
+                return;
+            }
+            if (state.isRecording) stopActiveSession();
+
+            const rawTokens = trimmed.split(/\s+/).filter(Boolean);
+            state.words = rawTokens.map(token => ({
+                text: token,
+                clean: normalizeWord(token),
+                status: 'unread',
+                tip: ''
+            }));
+            state.currentIndex = 0;
+            state.processedFinalWordsCount = 0;
+
+            els.aiFeedbackSection.classList.add('hidden');
+            els.liveTranscript.textContent = '';
+            renderWords();
+            updateScoreboard();
+        }
+
+        function renderWords() {
+            els.wordContainer.innerHTML = '';
+            state.words.forEach((wordObj, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.index = idx;
+                btn.textContent = wordObj.text;
+                btn.title = 'Click to hear pronunciation';
+
+                let statusClasses = 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300';
+                if (wordObj.status === 'correct') {
+                    statusClasses = 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200';
+                } else if (wordObj.status === 'incorrect') {
+                    statusClasses = 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200';
+                }
+
+                // Highlight currently active word in Live Read mode
+                const isCurrent = state.mode === 'live' && idx === state.currentIndex && wordObj.status === 'unread';
+                const activeClasses = isCurrent ? 'ring-2 ring-indigo-500 ring-offset-2 bg-indigo-50 border-indigo-300' : '';
+
+                btn.className = `word-token px-3.5 py-2 rounded-2xl border-2 font-display font-bold text-xl sm:text-2xl md:text-3xl cursor-pointer ${statusClasses} ${activeClasses}`;
+
+                btn.addEventListener('click', () => {
+                    speakText(wordObj.text, btn);
+                });
+
+                els.wordContainer.appendChild(btn);
+            });
+        }
+
+        function updateScoreboard() {
+            const correctCount = state.words.filter(w => w.status === 'correct').length;
+            const incorrectCount = state.words.filter(w => w.status === 'incorrect').length;
+            const attempted = correctCount + incorrectCount;
+            const accuracy = attempted > 0 ? Math.round((correctCount / attempted) * 100) : 0;
+
+            els.statAccuracy.textContent = `${accuracy}%`;
+            els.statCorrect.textContent = correctCount;
+            els.statIncorrect.textContent = incorrectCount;
+            els.practiceRedBtn.disabled = incorrectCount === 0;
+        }
+
+        function resetProgress() {
+            if (state.isRecording) stopActiveSession();
+            state.words.forEach(w => {
+                w.status = 'unread';
+                w.tip = '';
+            });
+            state.currentIndex = 0;
+            state.processedFinalWordsCount = 0;
+            els.aiFeedbackSection.classList.add('hidden');
+            els.liveTranscript.textContent = '';
+            renderWords();
+            updateScoreboard();
+        }
+
+        function practiceRedWordsOnly() {
+            const redWords = state.words.filter(w => w.status === 'incorrect').map(w => w.text.replace(/[.,!?;:]+$/, ''));
+            if (redWords.length === 0) return;
+            const drillText = redWords.join(' ');
+            els.customInput.value = drillText;
+            loadPassage(drillText);
+            showToast(`Loaded ${redWords.length} word(s) for focused practice!`, 'info');
+        }
+
+        // =========================================================================
+        // CLICK-TO-HEAR (SPEECH SYNTHESIS)
+        // =========================================================================
+
+        function speakText(text, targetEl = null) {
+            if (!('speechSynthesis' in window)) {
+                showToast('Text-to-speech is not supported in this browser.', 'warning');
+                return;
+            }
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = state.accent;
+            utterance.rate = state.slowSpeed ? 0.7 : 1.0;
+
+            // Try to pick a matching voice for the selected accent
+            const voices = window.speechSynthesis.getVoices();
+            const matchingVoice = voices.find(v => v.lang === state.accent) ||
+                                  voices.find(v => v.lang.startsWith(state.accent.split('-')[0]));
+            if (matchingVoice) {
+                utterance.voice = matchingVoice;
+            }
+
+            if (targetEl) {
+                targetEl.classList.add('scale-105', 'ring-2', 'ring-amber-400');
+                utterance.onend = () => targetEl.classList.remove('scale-105', 'ring-2', 'ring-amber-400');
+                utterance.onerror = () => targetEl.classList.remove('scale-105', 'ring-2', 'ring-amber-400');
+            }
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // =========================================================================
+        // MODE SWITCHING
+        // =========================================================================
+
+        function setMode(newMode) {
+            if (state.isRecording) stopActiveSession();
+
+            if (newMode === 'live' && !hasWebSpeech) {
+                showToast('Live Read is not supported in this browser. Using AI Audio Check instead.', 'warning');
+                newMode = 'ai';
+            }
+
+            state.mode = newMode;
+
+            if (newMode === 'live') {
+                els.modeLiveBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-sm';
+                els.modeAiBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+                els.modeDesc.textContent = 'Instant word-by-word checking as you speak aloud.';
+                els.micBtnLabel.textContent = 'Start Live Read';
+            } else {
+                els.modeAiBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-sm';
+                els.modeLiveBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+                els.modeDesc.textContent = 'Record yourself reading, then let AI check every word and give tips.';
+                els.micBtnLabel.textContent = 'Record for AI Check';
+            }
+
+            renderWords();
+        }
+
+        function setMicUIState(recording, analyzing = false) {
+            state.isRecording = recording;
+            state.isAnalyzing = analyzing;
+
+            if (analyzing) {
+                els.micBtn.disabled = true;
+                els.micBtn.className = 'px-6 py-3 rounded-2xl bg-slate-400 text-white font-display font-extrabold text-sm sm:text-base transition-all flex items-center gap-2.5 cursor-wait';
+                els.micBtnLabel.textContent = 'AI Checking...';
+                els.statusBar.classList.remove('hidden');
+                els.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-500 animate-bounce';
+                els.statusText.textContent = 'AI is listening to your recording and checking each word...';
+                return;
+            }
+
+            els.micBtn.disabled = false;
+
+            if (recording) {
+                els.micBtn.className = 'px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-display font-extrabold text-sm sm:text-base shadow-md shadow-rose-200 transition-all cursor-pointer flex items-center gap-2.5 recording-pulse';
+                els.micBtnLabel.textContent = state.mode === 'live' ? 'Stop Reading' : 'Stop & Check';
+                els.statusBar.classList.remove('hidden');
+                els.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+            } else {
+                els.micBtn.className = 'px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-extrabold text-sm sm:text-base shadow-md shadow-indigo-200 transition-all cursor-pointer flex items-center gap-2.5';
+                els.micBtnLabel.textContent = state.mode === 'live' ? 'Start Live Read' : 'Record for AI Check';
+                els.statusBar.classList.add('hidden');
+            }
+        }
+
+        function stopActiveSession() {
+            if (state.mode === 'live' && state.recognition) {
+                try { state.recognition.stop(); } catch (e) {}
+            }
+            if (state.mode === 'ai' && state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+                state.mediaRecorder.stop();
+            }
+            clearInterval(state.recordTimer);
+            setMicUIState(false, false);
+        }
+
+        // =========================================================================
+        // MODE 1: LIVE READ (WEB SPEECH API)
+        // =========================================================================
+
+        function startLiveRead() {
+            if (!hasWebSpeech) {
+                showToast('Web Speech API is unavailable in this browser. Switching to AI Audio Check.', 'warning');
+                setMode('ai');
+                return;
+            }
+
+            // If passage was already finished, reset before starting again
+            if (state.currentIndex >= state.words.length) {
+                resetProgress();
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = state.accent;
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            state.recognition = recognition;
+            state.processedFinalWordsCount = 0;
+
+            recognition.onstart = () => {
+                setMicUIState(true);
+                els.statusText.textContent = 'Listening live... Read the highlighted word aloud!';
+            };
+
+            recognition.onresult = (event) => {
+                let finalTranscript = '';
+                let interimTranscript = '';
+
+                for (let i = 0; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript + ' ';
+                    } else {
+                        interimTranscript += transcript + ' ';
+                    }
+                }
+
+                const combinedDisplay = (finalTranscript + interimTranscript).trim();
+                els.liveTranscript.textContent = combinedDisplay ? `"${combinedDisplay}"` : '';
+
+                // Process newly finalized words
+                const finalWords = finalTranscript.trim().split(/\s+/).map(normalizeWord).filter(Boolean);
+                if (finalWords.length > state.processedFinalWordsCount) {
+                    const newWords = finalWords.slice(state.processedFinalWordsCount);
+                    state.processedFinalWordsCount = finalWords.length;
+                    matchSpokenWords(newWords, true);
+                }
+
+                // Also allow interim words to immediately turn the CURRENT word green for snappy feedback
+                const interimWords = interimTranscript.trim().split(/\s+/).map(normalizeWord).filter(Boolean);
+                if (interimWords.length > 0 && state.currentIndex < state.words.length) {
+                    const currentTarget = state.words[state.currentIndex].clean;
+                    if (interimWords.includes(currentTarget)) {
+                        state.words[state.currentIndex].status = 'correct';
+                        state.currentIndex++;
+                        renderWords();
+                        updateScoreboard();
+                    }
+                }
+
+                // Auto-stop if student finished all words
+                if (state.currentIndex >= state.words.length) {
+                    recognition.stop();
+                    showToast('Great job! You finished reading the passage!', 'success');
+                }
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === 'not-allowed') {
+                    showToast('Microphone access was denied. Please allow microphone permissions.', 'error');
+                } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                    showToast(`Speech recognition error: ${event.error}`, 'warning');
+                }
+                setMicUIState(false);
+            };
+
+            recognition.onend = () => {
+                setMicUIState(false);
+                renderWords();
+            };
+
+            try {
+                recognition.start();
+            } catch (err) {
+                showToast('Could not start microphone. Please try again.', 'error');
+                setMicUIState(false);
+            }
+        }
+
+        /**
+         * Matches finalized spoken words sequentially against the target passage.
+         * Looks ahead up to 3 words to handle skipped words cleanly.
+         */
+        function matchSpokenWords(spokenList, markErrors) {
+            for (const spoken of spokenList) {
+                if (state.currentIndex >= state.words.length) break;
+
+                // Look ahead up to 3 words to see if the student matched current or skipped ahead
+                const lookAheadLimit = Math.min(state.currentIndex + 3, state.words.length - 1);
+                let matchedIdx = -1;
+
+                for (let j = state.currentIndex; j <= lookAheadLimit; j++) {
+                    if (state.words[j].clean === spoken) {
+                        matchedIdx = j;
+                        break;
+                    }
+                }
+
+                if (matchedIdx !== -1) {
+                    // Mark any skipped words before matchedIdx as incorrect (red)
+                    for (let k = state.currentIndex; k < matchedIdx; k++) {
+                        if (state.words[k].status === 'unread') {
+                            state.words[k].status = 'incorrect';
+                        }
+                    }
+                    state.words[matchedIdx].status = 'correct';
+                    state.currentIndex = matchedIdx + 1;
+                } else if (markErrors) {
+                    // Spoken word didn't match current or upcoming words -> mark current word red
+                    state.words[state.currentIndex].status = 'incorrect';
+                    state.currentIndex++;
+                }
+            }
+
+            renderWords();
+            updateScoreboard();
+        }
+
+        // =========================================================================
+        // MODE 2: AI AUDIO CHECK (MEDIARECORDER + GEMINI API)
+        // =========================================================================
+
+        async function startAiRecording() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Audio recording is not supported in this browser.', 'error');
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                state.audioChunks = [];
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+                const mediaRecorder = new MediaRecorder(stream, { mimeType });
+                state.mediaRecorder = mediaRecorder;
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        state.audioChunks.push(e.data);
+                    }
+                };
+
+                mediaRecorder.onstop = async () => {
+                    clearInterval(state.recordTimer);
+                    stream.getTracks().forEach(track => track.stop());
+
+                    if (state.audioChunks.length === 0) {
+                        setMicUIState(false);
+                        return;
+                    }
+
+                    const audioBlob = new Blob(state.audioChunks, { type: mimeType });
+                    await analyzeAudioWithGemini(audioBlob, mimeType);
+                };
+
+                mediaRecorder.start();
+                state.recordSeconds = 0;
+                setMicUIState(true);
+                els.statusText.textContent = 'Recording (0s)... Read the whole passage, then click "Stop & Check"!';
+                els.liveTranscript.textContent = '';
+
+                state.recordTimer = setInterval(() => {
+                    state.recordSeconds++;
+                    els.statusText.textContent = `Recording (${state.recordSeconds}s)... Click "Stop & Check" when done!`;
+                }, 1000);
+
+            } catch (err) {
+                showToast('Microphone permission denied or unavailable.', 'error');
+                setMicUIState(false);
+            }
+        }
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const dataUrl = reader.result;
+                    const base64 = dataUrl.split(',')[1];
+                    resolve(base64);
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        async function analyzeAudioWithGemini(audioBlob, mimeType) {
+            setMicUIState(false, true);
+
+            try {
+                const base64Audio = await blobToBase64(audioBlob);
+                const numberedWords = state.words.map((w, i) => `${i}: "${w.text}"`).join(', ');
+
+                const prompt = `You are a warm, encouraging elementary/middle school reading teacher.
+Listen carefully to the student's audio recording as they read the following target words in order:
+[${numberedWords}]
+
+Evaluate EVERY single word from index 0 to ${state.words.length - 1}:
+- Mark status as "correct" if the student pronounced the word clearly and acceptably (be forgiving of normal student accents).
+- Mark status as "incorrect" if the student mispronounced the word, substituted another word, or skipped it.
+- For any "incorrect" word, provide a short, friendly, easy-to-follow pronunciation tip (e.g., break it into syllables or give a rhyming hint). For "correct" words, leave tip as an empty string "".
+- Also provide a brief, encouraging overallFeedback message (1-2 sentences).`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            { text: prompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Audio
+                                }
+                            }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                overallFeedback: { type: "STRING" },
+                                wordResults: {
+                                    type: "ARRAY",
+                                    items: {
+                                        type: "OBJECT",
+                                        properties: {
+                                            index: { type: "INTEGER" },
+                                            word: { type: "STRING" },
+                                            status: { type: "STRING", enum: ["correct", "incorrect"] },
+                                            tip: { type: "STRING" }
+                                        },
+                                        required: ["index", "word", "status", "tip"]
+                                    }
+                                }
+                            },
+                            required: ["overallFeedback", "wordResults"]
+                        }
+                    }
+                };
+
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (!jsonText) {
+                    throw new Error('Empty response from AI.');
+                }
+
+                const parsed = JSON.parse(jsonText);
+                applyAiResults(parsed);
+                showToast('AI Pronunciation Check complete!', 'success');
+
+            } catch (err) {
+                console.error(err);
+                showToast('Could not complete AI Audio Check. Please try again.', 'error');
+            } finally {
+                setMicUIState(false, false);
+            }
+        }
+
+        function applyAiResults(data) {
+            if (Array.isArray(data.wordResults)) {
+                data.wordResults.forEach(item => {
+                    if (item.index >= 0 && item.index < state.words.length) {
+                        state.words[item.index].status = item.status === 'correct' ? 'correct' : 'incorrect';
+                        state.words[item.index].tip = item.tip || '';
+                    }
+                });
+            }
+
+            renderWords();
+            updateScoreboard();
+
+            // Render AI Teacher Feedback & Tips
+            els.aiOverallFeedback.textContent = data.overallFeedback || 'Awesome effort! Keep practicing any red words below.';
+            els.aiTipsContainer.innerHTML = '';
+
+            const redWordsWithTips = state.words.filter(w => w.status === 'incorrect');
+            if (redWordsWithTips.length > 0) {
+                redWordsWithTips.forEach(w => {
+                    const card = document.createElement('div');
+                    card.className = 'p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 flex items-start justify-between gap-3';
+                    card.innerHTML = `
+                        <div>
+                            <p class="font-display font-extrabold text-base text-rose-800">${w.text}</p>
+                            <p class="text-xs sm:text-sm text-slate-700 mt-0.5">${w.tip || 'Click the speaker button to listen and try saying it slowly.'}</p>
+                        </div>
+                        <button type="button" class="shrink-0 p-2 rounded-xl bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer" title="Hear word">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/>
+                            </svg>
+                        </button>
+                    `;
+                    card.querySelector('button').addEventListener('click', () => speakText(w.text));
+                    els.aiTipsContainer.appendChild(card);
+                });
+            } else {
+                els.aiTipsContainer.innerHTML = `
+                    <div class="col-span-full p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-sm flex items-center gap-2">
+                        <span>🎉</span> Perfect score! Every single word was pronounced clearly!
+                    </div>
+                `;
+            }
+
+            els.aiFeedbackSection.classList.remove('hidden');
+        }
+
+        // =========================================================================
+        // EVENT LISTENERS & INITIALIZATION
+        // =========================================================================
+
+        els.loadTextBtn.addEventListener('click', () => loadPassage(els.customInput.value));
+        els.resetBtn.addEventListener('click', resetProgress);
+        els.practiceRedBtn.addEventListener('click', practiceRedWordsOnly);
+
+        els.modeLiveBtn.addEventListener('click', () => setMode('live'));
+        els.modeAiBtn.addEventListener('click', () => setMode('ai'));
+
+        els.micBtn.addEventListener('click', () => {
+            if (state.isAnalyzing) return;
+            if (state.isRecording) {
+                stopActiveSession();
+            } else {
+                if (state.mode === 'live') {
+                    startLiveRead();
+                } else {
+                    startAiRecording();
+                }
+            }
+        });
+
+        els.listenAllBtn.addEventListener('click', () => {
+            const fullText = state.words.map(w => w.text).join(' ');
+            if (fullText) speakText(fullText, els.listenAllBtn);
+        });
+
+        els.accentSelect.addEventListener('change', (e) => {
+            state.accent = e.target.value;
+            showToast(`Accent set to ${e.target.options[e.target.selectedIndex].text}`, 'info');
+        });
+
+        els.slowSpeedBtn.addEventListener('click', () => {
+            state.slowSpeed = !state.slowSpeed;
+            els.slowSpeedBtn.setAttribute('aria-pressed', state.slowSpeed);
+            if (state.slowSpeed) {
+                els.slowSpeedBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-100 text-amber-900 text-xs sm:text-sm font-bold transition-colors cursor-pointer';
+                els.slowSpeedLabel.textContent = 'Slow (0.7x)';
+            } else {
+                els.slowSpeedBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-200 transition-colors cursor-pointer';
+                els.slowSpeedLabel.textContent = 'Normal (1.0x)';
+            }
+        });
+
+        // Preload voices for SpeechSynthesis
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+        }
+
+        // Initialize app with Grade 2 preset
+        window.addEventListener('DOMContentLoaded', () => {
+            setMode(hasWebSpeech ? 'live' : 'ai');
+            els.customInput.value = PRESETS.grade2;
+            loadPassage(PRESETS.grade2);
+        });
+    </script>
+</body>
+</html>
